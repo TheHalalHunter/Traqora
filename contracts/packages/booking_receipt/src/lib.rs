@@ -1,4 +1,8 @@
 #![no_std]
+// Booking-style contract entrypoints legitimately need many arguments;
+// soroban macro-generated clients re-declare these signatures.
+#![allow(clippy::too_many_arguments)]
+use contract_events::{Action, Domain};
 use soroban_sdk::{
     contract, contractimpl, contracttype, symbol_short, Address, Env, String, Symbol, Vec,
 };
@@ -13,6 +17,25 @@ pub struct ReceiptMetadata {
     pub seat: String,
     pub timestamp: u64,
     pub price: i128,
+}
+
+fn is_valid_airport_code(env: &Env, airport: &Symbol) -> bool {
+    let bytes = airport.to_string(env).to_bytes();
+    let length = bytes.len();
+    if !(3..=4).contains(&length) {
+        return false;
+    }
+
+    for index in 0..length {
+        let Some(character) = bytes.get(index) else {
+            return false;
+        };
+        if !(b'A'..=b'Z').contains(&character) {
+            return false;
+        }
+    }
+
+    true
 }
 
 #[contracttype]
@@ -58,7 +81,9 @@ impl ReceiptStorage {
 
     // Receipt-specific storage
     pub fn get_receipt(env: &Env, receipt_id: u64) -> Option<ReceiptMetadata> {
-        env.storage().persistent().get(&(symbol_short!("receipt"), receipt_id))
+        env.storage()
+            .persistent()
+            .get(&(symbol_short!("receipt"), receipt_id))
     }
 
     pub fn set_receipt(env: &Env, receipt_id: u64, metadata: &ReceiptMetadata) {
@@ -68,7 +93,24 @@ impl ReceiptStorage {
     }
 
     pub fn get_owner(env: &Env, receipt_id: u64) -> Option<Address> {
-        env.storage().persistent().get(&(symbol_short!("owner"), receipt_id))
+        env.storage()
+            .persistent()
+            .get(&(symbol_short!("owner"), receipt_id))
+    }
+
+    // Renew the TTL (Time To Live) for a receipt entry to prevent pruning
+    // of long-lived persistent storage. This must be called before the entry's
+    // TTL expires to keep the receipt record readable for the booking and
+    // dispute lifecycle.
+    //
+    // # Arguments
+    // * `receipt_id` - The receipt ID whose TTL should be renewed
+    pub fn renew_receipt_ttl(env: Env, receipt_id: u64) {
+        let owner = env.storage().persistent().get(&(symbol_short!("owner"), receipt_id)).expect("Receipt not found");
+        owner.require_auth();
+        env.storage()
+            .persistent()
+            .extend_ttl(&(symbol_short!("owner"), receipt_id), /* delta = */ 0);
     }
 
     pub fn set_owner(env: &Env, receipt_id: u64, owner: &Address) {
@@ -90,9 +132,16 @@ impl ReceiptStorage {
             .set(&(symbol_short!("pass_recs"), passenger), receipts);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn next_id(env: &Env) -> u64 {
-        let id: u64 = env.storage().instance().get(&symbol_short!("next_id")).unwrap_or(1);
-        env.storage().instance().set(&symbol_short!("next_id"), &(id + 1));
+        let id: u64 = env
+            .storage()
+            .instance()
+            .get(&symbol_short!("next_id"))
+            .unwrap_or(1);
+        env.storage()
+            .instance()
+            .set(&symbol_short!("next_id"), &(id + 1));
         id
     }
 }
@@ -120,6 +169,7 @@ impl BookingReceiptContract {
 
     // --- Custom NFT Functions ---
 
+    #[allow(clippy::too_many_arguments)]
     pub fn mint_receipt(
         env: Env,
         to: Address,
@@ -132,6 +182,18 @@ impl BookingReceiptContract {
     ) -> u64 {
         let admin = ReceiptStorage::get_admin(&env).expect("Not initialized");
         admin.require_auth();
+
+        assert!(booking_id > 0, "Invalid booking id");
+        let flight_number_length = flight_number.to_string(&env).len();
+        assert!(
+            (1..=16).contains(&flight_number_length),
+            "Invalid flight number"
+        );
+        assert!(is_valid_airport_code(&env, &from_airport), "Invalid airport code");
+        assert!(is_valid_airport_code(&env, &to_airport), "Invalid airport code");
+        assert!(from_airport != to_airport, "Invalid route");
+        assert!((1..=8).contains(&seat.len()), "Invalid seat");
+        assert!(price > 0, "Invalid price");
 
         let receipt_id = ReceiptStorage::next_id(&env);
 
@@ -156,8 +218,10 @@ impl BookingReceiptContract {
         passenger_receipts.push_back(receipt_id);
         ReceiptStorage::set_passenger_receipts(&env, &to, &passenger_receipts);
 
-        env.events().publish(
-            (symbol_short!("mint"), symbol_short!("success")),
+        contract_events::emit(
+            &env,
+            Domain::Mint,
+            Action::Success,
             (to, receipt_id, booking_id),
         );
 
@@ -189,7 +253,13 @@ impl BookingReceiptContract {
         0
     }
 
-    pub fn sbt_approve(_env: Env, _from: Address, _spender: Address, _amount: i128, _expiration_ledger: u32) {
+    pub fn sbt_approve(
+        _env: Env,
+        _from: Address,
+        _spender: Address,
+        _amount: i128,
+        _expiration_ledger: u32,
+    ) {
         panic!("Non-transferable soulbound token");
     }
 
@@ -201,7 +271,13 @@ impl BookingReceiptContract {
         panic!("Non-transferable soulbound token");
     }
 
-    pub fn sbt_transfer_from(_env: Env, _spender: Address, _from: Address, _to: Address, _amount: i128) {
+    pub fn sbt_transfer_from(
+        _env: Env,
+        _spender: Address,
+        _from: Address,
+        _to: Address,
+        _amount: i128,
+    ) {
         panic!("Non-transferable soulbound token");
     }
 
@@ -232,4 +308,3 @@ impl BookingReceiptContract {
 
 #[cfg(test)]
 mod test;
-

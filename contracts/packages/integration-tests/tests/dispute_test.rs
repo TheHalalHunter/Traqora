@@ -1,10 +1,7 @@
 #![cfg(test)]
 
-use soroban_sdk::{
-    testutils::{Address as _, Ledger, LedgerInfo},
-    Address, Bytes, BytesN, Env, Symbol,
-};
 use dispute::{DisputeContract, DisputeContractClient};
+use soroban_sdk::{testutils::Address as _, Address, Bytes, BytesN, Env, Symbol};
 
 fn compute_commit_hash(env: &Env, vote_for_passenger: bool, salt: &BytesN<32>) -> BytesN<32> {
     let mut hash_bytes = Bytes::new(env);
@@ -21,16 +18,7 @@ fn create_dispute_contract(env: &Env) -> Address {
 }
 
 fn advance_ledger(env: &Env, seconds: u64) {
-    env.ledger().set(LedgerInfo {
-        timestamp: env.ledger().timestamp() + seconds,
-        protocol_version: env.ledger().protocol_version(),
-        sequence_number: env.ledger().sequence() + 1,
-        network_id: Default::default(),
-        base_reserve: 10,
-        min_temp_entry_ttl: 16,
-        min_persistent_entry_ttl: 16,
-        max_entry_ttl: 6312000,
-    });
+    integration_tests::time::advance_time(env, seconds);
 }
 
 #[test]
@@ -42,8 +30,7 @@ fn test_initialize() {
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
     client.initialize(
-        &owner,
-        &2000,  // min_stake_percentage (20%)
+        &owner, &2000,  // min_stake_percentage (20%)
         &5,     // jury_size
         &86400, // evidence_period (1 day)
         &86400, // voting_period (1 day)
@@ -67,7 +54,9 @@ fn test_multiple_disputes() {
     let client = DisputeContractClient::new(&env, &contract_id);
 
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -87,7 +76,9 @@ fn test_file_dispute() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -119,7 +110,9 @@ fn test_file_dispute_insufficient_stake() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -137,7 +130,9 @@ fn test_airline_respond() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -158,7 +153,9 @@ fn test_submit_evidence() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -187,7 +184,9 @@ fn test_jury_selection() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -222,7 +221,9 @@ fn test_party_cannot_be_juror() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -242,7 +243,9 @@ fn test_commit_reveal_voting() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -293,7 +296,9 @@ fn test_finalize_dispute() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -346,7 +351,9 @@ fn test_appeal_mechanism() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -406,7 +413,9 @@ fn test_execute_verdict() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -461,7 +470,9 @@ fn test_claim_juror_reward() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -524,7 +535,9 @@ fn test_claim_juror_reward_wrong_vote() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -578,7 +591,9 @@ fn test_complete_dispute_lifecycle() {
     let contract_id = create_dispute_contract(&env);
     let client = DisputeContractClient::new(&env, &contract_id);
     let owner = Address::generate(&env);
-    client.initialize(&owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000);
+    client.initialize(
+        &owner, &2000, &5, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
 
     let passenger = Address::generate(&env);
     let airline = Address::generate(&env);
@@ -647,4 +662,93 @@ fn test_complete_dispute_lifecycle() {
             assert!(reward > 0);
         }
     }
+}
+
+#[test]
+fn test_advance_to_voting_after_evidence_timeout() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let contract_id = create_dispute_contract(&env);
+    let client = DisputeContractClient::new(&env, &contract_id);
+    let owner = Address::generate(&env);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
+
+    let passenger = Address::generate(&env);
+    let airline = Address::generate(&env);
+
+    let dispute_id = client.file_dispute(&passenger, &airline, &1, &10000, &2000);
+    client.airline_respond(&airline, &dispute_id, &2000);
+
+    // Still within the evidence window: the dispute stays in Evidence.
+    let dispute = client.get_dispute(&dispute_id).unwrap();
+    assert_eq!(dispute.phase, dispute::DisputePhase::Evidence);
+
+    advance_ledger(&env, 86401);
+    client.advance_to_voting(&dispute_id);
+
+    let dispute = client.get_dispute(&dispute_id).unwrap();
+    assert_eq!(dispute.phase, dispute::DisputePhase::JurySelection);
+
+    // Jury selection can now proceed and fill the jury -> commit voting.
+    let juror1 = Address::generate(&env);
+    let juror2 = Address::generate(&env);
+    let juror3 = Address::generate(&env);
+    client.select_as_juror(&juror1, &dispute_id, &1000);
+    client.select_as_juror(&juror2, &dispute_id, &1500);
+    client.select_as_juror(&juror3, &dispute_id, &2000);
+
+    let dispute = client.get_dispute(&dispute_id).unwrap();
+    assert_eq!(dispute.phase, dispute::DisputePhase::CommitVote);
+}
+
+#[test]
+#[should_panic(expected = "Evidence period not ended")]
+fn test_advance_to_voting_before_timeout_panics() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let contract_id = create_dispute_contract(&env);
+    let client = DisputeContractClient::new(&env, &contract_id);
+    let owner = Address::generate(&env);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
+
+    let passenger = Address::generate(&env);
+    let airline = Address::generate(&env);
+
+    let dispute_id = client.file_dispute(&passenger, &airline, &1, &10000, &2000);
+    client.airline_respond(&airline, &dispute_id, &2000);
+
+    // Evidence period has not elapsed yet.
+    client.advance_to_voting(&dispute_id);
+}
+
+#[test]
+#[should_panic(expected = "Not in evidence phase")]
+fn test_advance_to_voting_wrong_phase_panics() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let contract_id = create_dispute_contract(&env);
+    let client = DisputeContractClient::new(&env, &contract_id);
+    let owner = Address::generate(&env);
+    client.initialize(
+        &owner, &2000, &3, &86400, &86400, &86400, &86400, &5000, &2000,
+    );
+
+    let passenger = Address::generate(&env);
+    let airline = Address::generate(&env);
+
+    let dispute_id = client.file_dispute(&passenger, &airline, &1, &10000, &2000);
+    client.airline_respond(&airline, &dispute_id, &2000);
+
+    advance_ledger(&env, 86401);
+    client.advance_to_voting(&dispute_id);
+
+    // Second call: already advanced to jury selection.
+    client.advance_to_voting(&dispute_id);
 }
